@@ -11,6 +11,12 @@ import android.os.Message;
 import android.view.WindowInsets;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.UUID;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -20,7 +26,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 /**
- * DJ-KATALOG Android 3.1.1 — payment handoff.
+ * DJ-KATALOG Android 3.1.2 — payment handoff.
  * The DJ interface (chat, calendar, profile, bottom navigation) remains the
  * existing live website: https://djstage.pl/djkatalog/app/mobile_v310.php.
  * Payments are ALWAYS created and verified on the server, never by this APK.
@@ -29,10 +35,11 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310.php";
     private static final String RETURN_PATH = "/djkatalog/promotions.php";
-    private static final String UA_MARKER = " DJSTAGEAPP/3.1.1";
+    private static final String UA_MARKER = " DJSTAGEAPP/3.1.2";
     private WebView web;
     private FrameLayout frame;
     private boolean leftForPayment = false;
+    private final String paymentToken = UUID.randomUUID().toString();
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -63,6 +70,7 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(false);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.addJavascriptInterface(new TrustedPaymentBridge(), "DJSTAGEPayments");
         web.setWebViewClient(new PaymentWebViewClient());
         web.setWebChromeClient(new PaymentChromeClient());
         frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -96,6 +104,48 @@ public final class MainActivity extends Activity {
         }
     }
 
+
+    /**
+     * Called after a real in-page payment button click. Uses a per-process
+     * secret passed only to the TOP portal frame, and then independently reads
+     * the actual operator URL from the portal's payment link.
+     * No payment URLs / credentials are logged or stored in the app.
+     */
+    private final class TrustedPaymentBridge {
+        @JavascriptInterface public void openFromButton(String token) {
+            if (token == null || !MessageDigest.isEqual(
+                    token.getBytes(StandardCharsets.UTF_8),
+                    paymentToken.getBytes(StandardCharsets.UTF_8))) return;
+            runOnUiThread(() -> {
+                if (web == null || web.getUrl() == null) return;
+                Uri current;
+                try { current = Uri.parse(web.getUrl()); } catch (Exception e) { return; }
+                if (!isPortal(current) ||
+                    !"/djkatalog/promotions.php".equals(current.getPath())) return;
+                web.evaluateJavascript(
+                    "(function(){var a=document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link');return a&&a.href?a.href:'';})()",
+                    result -> {
+                        try {
+                            String href = new JSONArray("[" + result + "]").getString(0);
+                            Uri u = Uri.parse(href);
+                            if (!"https".equalsIgnoreCase(u.getScheme()) ||
+                                u.getHost() == null || u.getHost().isEmpty() ||
+                                u.getUserInfo() != null || (u.getPort() != -1 && u.getPort() != 443) ||
+                                isPortal(u)) {
+                                Toast.makeText(MainActivity.this,
+                                    "Adres operatora płatności jest niedostępny.", Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            openExternalHttps(u);
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this,
+                                "Nie można otworzyć płatności.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+            });
+        }
+    }
+
     // Keep the original v3.1.0 native UI styling and panel navigation.
     // This is the same portal-side CSS/JS injection found in the shipped v3.1.0 APK.
     private static final String V310_UI_JS =
@@ -113,6 +163,7 @@ public final class MainActivity extends Activity {
             super.onPageFinished(view, url);
             if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
                 view.evaluateJavascript(V310_UI_JS, null);
+                view.evaluateJavascript("window.djstageNativePaymentToken=" + JSONObject.quote(paymentToken) + ";", null);
             }
         }
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
