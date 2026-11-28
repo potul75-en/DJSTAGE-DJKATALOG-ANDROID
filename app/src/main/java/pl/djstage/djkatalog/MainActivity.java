@@ -11,6 +11,7 @@ import android.os.Message;
 import android.view.WindowInsets;
 import android.view.View;
 import android.webkit.CookieManager;
+import androidx.browser.customtabs.CustomTabsIntent;
 import android.webkit.JavascriptInterface;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -26,7 +27,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 /**
- * DJ-KATALOG Android 3.1.2 — payment handoff.
+ * DJ-KATALOG Android 3.1.3 — payment handoff.
  * The DJ interface (chat, calendar, profile, bottom navigation) remains the
  * existing live website: https://djstage.pl/djkatalog/app/mobile_v310.php.
  * Payments are ALWAYS created and verified on the server, never by this APK.
@@ -35,7 +36,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310.php";
     private static final String RETURN_PATH = "/djkatalog/promotions.php";
-    private static final String UA_MARKER = " DJSTAGEAPP/3.1.2";
+    private static final String UA_MARKER = " DJSTAGEAPP/3.1.3";
     private WebView web;
     private FrameLayout frame;
     private boolean leftForPayment = false;
@@ -90,20 +91,38 @@ public final class MainActivity extends Activity {
     }
 
     private void openExternalHttps(Uri url) {
-        if (url == null || !"https".equalsIgnoreCase(url.getScheme()) || url.getHost() == null) {
-            Toast.makeText(this, "Nieobsługiwany adres płatności.", Toast.LENGTH_SHORT).show();
+        if (!isPaymentUrlSafe(url)) {
+            Toast.makeText(this, "Nieprawidłowy adres operatora płatności.", Toast.LENGTH_LONG).show();
             return;
         }
-        Intent i = new Intent(Intent.ACTION_VIEW, url);
-        i.addCategory(Intent.CATEGORY_BROWSABLE);
         try {
-            startActivity(i);
+            // AndroidX Chrome Custom Tabs: the browser handles bank apps, BLIK and 3-D Secure.
+            // No server session cookies or API secrets are passed from the WebView.
+            CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                    .setShowTitle(true).build();
             leftForPayment = true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, "Nie można otworzyć przeglądarki płatności.", Toast.LENGTH_LONG).show();
+            tab.launchUrl(this, url);
+        } catch (ActivityNotFoundException | SecurityException ex) {
+            // The AndroidX library normally falls back to default browser; be explicit.
+            try {
+                Intent browser = new Intent(Intent.ACTION_VIEW, url);
+                browser.addCategory(Intent.CATEGORY_BROWSABLE);
+                leftForPayment = true;
+                startActivity(browser);
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                leftForPayment = false;
+                Toast.makeText(this, "Nie można otworzyć operatora. Sprawdź przeglądarkę Android.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
+    private static boolean isPaymentUrlSafe(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) ||
+                uri.getHost() == null || uri.getHost().isEmpty() ||
+                uri.getUserInfo() != null || isPortal(uri)) return false;
+        int port = uri.getPort();
+        return port == -1 || port == 443;
+    }
 
     /**
      * Called after a real in-page payment button click. Uses a per-process
@@ -111,35 +130,87 @@ public final class MainActivity extends Activity {
      * the actual operator URL from the portal's payment link.
      * No payment URLs / credentials are logged or stored in the app.
      */
+    // Capture the REAL payment button before the hosted JS intercepts or cancels it.
+    // The same server-generated HTTPS href is used, regardless of the selected PSP.
+    private static final String PAYMENT_CLICK_JS = """
+            (function(){
+              if(window.__djNativePayCaptured) return;
+              window.__djNativePayCaptured=true;
+              document.addEventListener('click', function(e){
+                var item=e.target && e.target.closest && e.target.closest('#dk-payment-link,#dk-paynow-link');
+                if(!item || !item.href) return;
+                var t=window.djstageNativePaymentToken;
+                var bridge=window.DJSTAGEPayments;
+                if(!bridge || typeof bridge.openDirect !== 'function' || typeof t !== 'string') return;
+                try {
+                  var target=new URL(item.href,document.baseURI);
+                  if(target.protocol!=='https:' || !target.hostname ||
+                     target.username || target.password ||
+                     (target.port && target.port!=='443') ||
+                     target.hostname==='djstage.pl') return;
+                  e.preventDefault();
+                  e.stopImmediatePropagation();
+                  bridge.openDirect(t,target.href);
+                } catch(_) {
+                  // If parsing fails, don't block browser's native link behavior.
+                }
+              }, true);
+            })();
+            """;
+
     private final class TrustedPaymentBridge {
-        @JavascriptInterface public void openFromButton(String token) {
-            if (token == null || !MessageDigest.isEqual(
+        private boolean verifiedToken(String token) {
+            return token != null && MessageDigest.isEqual(
                     token.getBytes(StandardCharsets.UTF_8),
-                    paymentToken.getBytes(StandardCharsets.UTF_8))) return;
+                    paymentToken.getBytes(StandardCharsets.UTF_8));
+        }
+        private boolean onPaymentPage() {
+            if (web == null || web.getUrl() == null) return false;
+            Uri uri = Uri.parse(web.getUrl());
+            return isPortal(uri) && "/djkatalog/promotions.php".equals(uri.getPath());
+        }
+        @JavascriptInterface public void openDirect(String token, String href) {
+            if (!verifiedToken(token)) return;
             runOnUiThread(() -> {
-                if (web == null || web.getUrl() == null) return;
-                Uri current;
-                try { current = Uri.parse(web.getUrl()); } catch (Exception e) { return; }
-                if (!isPortal(current) ||
-                    !"/djkatalog/promotions.php".equals(current.getPath())) return;
+                if (!onPaymentPage()) return;
+                Uri destination;
+                try { destination = Uri.parse(href); }
+                catch (Exception e) { destination = null; }
+                if (!isPaymentUrlSafe(destination)) {
+                    Toast.makeText(MainActivity.this, "Nieprawidłowy adres płatności.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                final Uri trusted = destination;
+                // The link must match the server-rendered anchor, not an arbitrary JS argument.
+                web.evaluateJavascript(
+                    "(function(){var a=document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link');return a&&a.href?a.href:'';})()",
+                    result -> {
+                        try {
+                            String expected = new JSONArray("[" + result + "]").getString(0);
+                            if (trusted.toString().equals(expected)) {
+                                openExternalHttps(trusted);
+                            } else {
+                                Toast.makeText(MainActivity.this, "Adres płatności został zmieniony.", Toast.LENGTH_LONG).show();
+                            }
+                        } catch (Exception ignored) {
+                            Toast.makeText(MainActivity.this, "Nie można odczytać adresu płatności.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+            });
+        }
+        // Compatibility with PAYFIX60 JavaScript if the new capture hook did not run.
+        @JavascriptInterface public void openFromButton(String token) {
+            if (!verifiedToken(token)) return;
+            runOnUiThread(() -> {
+                if (!onPaymentPage()) return;
                 web.evaluateJavascript(
                     "(function(){var a=document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link');return a&&a.href?a.href:'';})()",
                     result -> {
                         try {
                             String href = new JSONArray("[" + result + "]").getString(0);
-                            Uri u = Uri.parse(href);
-                            if (!"https".equalsIgnoreCase(u.getScheme()) ||
-                                u.getHost() == null || u.getHost().isEmpty() ||
-                                u.getUserInfo() != null || (u.getPort() != -1 && u.getPort() != 443) ||
-                                isPortal(u)) {
-                                Toast.makeText(MainActivity.this,
-                                    "Adres operatora płatności jest niedostępny.", Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            openExternalHttps(u);
+                            openExternalHttps(Uri.parse(href));
                         } catch (Exception e) {
-                            Toast.makeText(MainActivity.this,
-                                "Nie można otworzyć płatności.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "Brak poprawnego odnośnika płatności.", Toast.LENGTH_LONG).show();
                         }
                     });
             });
@@ -164,6 +235,7 @@ public final class MainActivity extends Activity {
             if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
                 view.evaluateJavascript(V310_UI_JS, null);
                 view.evaluateJavascript("window.djstageNativePaymentToken=" + JSONObject.quote(paymentToken) + ";", null);
+                view.evaluateJavascript(PAYMENT_CLICK_JS, null);
             }
         }
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
