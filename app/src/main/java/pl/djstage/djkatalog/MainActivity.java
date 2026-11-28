@@ -1,6 +1,9 @@
 package pl.djstage.djkatalog;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Bitmap;
@@ -133,13 +136,29 @@ public class MainActivity extends Activity {
   android.webkit.CookieManager.getInstance().setAcceptCookie(true);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
   browser.setWebChromeClient(new WebChromeClient());
-  browser.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){UriCheck check=new UriCheck(r.getUrl().getScheme(),r.getUrl().getHost());return !check.allowed();}});
+  // Never silently discard redirects to payment operators. Keep DJSTAGE inside
+  // the authenticated WebView; launch external HTTPS destinations in a browser.
+  browser.setWebViewClient(new WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
+    if(!request.isForMainFrame())return false;
+    Uri target=request.getUrl();
+    if(target!=null && "https".equalsIgnoreCase(target.getScheme())
+       && "djstage.pl".equalsIgnoreCase(target.getHost()))return false;
+    if(target!=null && "https".equalsIgnoreCase(target.getScheme())){
+     Intent intent=new Intent(Intent.ACTION_VIEW,target);
+     intent.addCategory(Intent.CATEGORY_BROWSABLE);
+     try{startActivity(intent);}
+     catch(ActivityNotFoundException ex){
+      Toast.makeText(MainActivity.this,"Brak przeglądarki do otwarcia płatności.",Toast.LENGTH_LONG).show();
+     }
+    }else{
+     Toast.makeText(MainActivity.this,"Zablokowano niebezpieczny odnośnik.",Toast.LENGTH_SHORT).show();
+    }
+    return true;
+   }
+  });
   root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
   browser.loadUrl(url);
- }
- private static class UriCheck{
-  private final String scheme,host;UriCheck(String s,String h){scheme=s;host=h;}
-  boolean allowed(){return "https".equals(scheme)&&"djstage.pl".equals(host);}
  }
  @Override public void onBackPressed(){if(browser!=null&&browser.canGoBack()){browser.goBack();return;}if(profile!=0||browser!=null){catalog("");return;}super.onBackPressed();}
  @Override protected void onDestroy(){if(browser!=null)browser.destroy();executor.shutdownNow();super.onDestroy();}
