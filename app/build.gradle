@@ -16,4 +16,4 @@ android {
 }
 
 // Browser integration uses the official Chrome Custom Tabs API; no PSP-specific SDK.
-dependencies { implementation 'androidx.browser:browser:1.10.0' }
+dependencies { implementation 'androidx.browser:browser:1.8.0' }
