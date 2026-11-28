@@ -1,7 +1,7 @@
-name: PAYFIX56 - Android 3.1.1 original-signer build
+name: PAYFIX56 - Android 3.1.2 original-signer build
 on:
   push:
-    branches: [release/android-v311-payfix54]
+    branches: [release/android-v312-payfix60]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,11 +33,11 @@ jobs:
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/payfix56-badging.txt
-          grep -q "package: name='pl.djstage.djkatalog' versionCode='311' versionName='3.1.1'" /tmp/payfix56-badging.txt
+          grep -q "package: name='pl.djstage.djkatalog' versionCode='312' versionName='3.1.2'" /tmp/payfix56-badging.txt
       - name: Archive UNSIGNED candidate (not installable over existing app)
         uses: actions/upload-artifact@v4
         with:
-          name: DJKATALOG-3.1.1-UNSIGNED-DO-NOT-INSTALL
+          name: DJKATALOG-3.1.2-UNSIGNED-DO-NOT-INSTALL
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
@@ -64,13 +64,13 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs --verbose "$RUNNER_TEMP/signed.apk" > /tmp/djstage-cert.txt
           grep -q '15dfa97e74978c0b89448569f488ba3815babbed24cda71bc0acd220c22deda2' /tmp/djstage-cert.txt || { echo "STOP: publisher cert mismatch"; exit 1; }
           mkdir -p dist
-          cp "$RUNNER_TEMP/signed.apk" dist/DJKATALOG-Android-v3.1.1-SIGNED.apk
+          cp "$RUNNER_TEMP/signed.apk" dist/DJKATALOG-Android-v3.1.2-SIGNED.apk
           sha256sum dist/*.apk > dist/SHA256.txt
       - name: Archive signed release ONLY when cert matches original
-        if: ${{ hashFiles('dist/DJKATALOG-Android-v3.1.1-SIGNED.apk') != '' }}
+        if: ${{ hashFiles('dist/DJKATALOG-Android-v3.1.2-SIGNED.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: DJKATALOG-3.1.1-SIGNED-ORIGINAL-CERT-VERIFIED
+          name: DJKATALOG-3.1.2-SIGNED-ORIGINAL-CERT-VERIFIED
           path: dist/*
           if-no-files-found: error
           retention-days: 7
