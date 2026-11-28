@@ -96,7 +96,25 @@ public final class MainActivity extends Activity {
         }
     }
 
+    // Keep the original v3.1.0 native UI styling and panel navigation.
+    // This is the same portal-side CSS/JS injection found in the shipped v3.1.0 APK.
+    private static final String V310_UI_JS =
+        "(function(){var d=document;d.documentElement.classList.add('dj-app-v310');" +
+        "var head=d.head||d.documentElement;" +
+        "if(!d.getElementById('djv310css')){" +
+        "var l=d.createElement('link');l.id='djv310css';l.rel='stylesheet';" +
+        "l.href='/djkatalog/app/dj_app_v310.css?v=310';head.appendChild(l);}" +
+        "if(!d.getElementById('djv310js')){" +
+        "var s=d.createElement('script');s.id='djv310js';" +
+        "s.src='/djkatalog/app/dj_app_v310.js?v=310';s.defer=true;head.appendChild(s);}})();";
+
     private final class PaymentWebViewClient extends WebViewClient {
+        @Override public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
+                view.evaluateJavascript(V310_UI_JS, null);
+            }
+        }
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (!request.isForMainFrame()) return false;
             Uri uri = request.getUrl();
