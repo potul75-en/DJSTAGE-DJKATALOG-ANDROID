@@ -132,10 +132,51 @@ public class MainActivity extends Activity {
   WebView.setWebContentsDebuggingEnabled(false);
   android.webkit.CookieManager.getInstance().setAcceptCookie(true);
   android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
-  browser.setWebChromeClient(new WebChromeClient());
-  browser.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){UriCheck check=new UriCheck(r.getUrl().getScheme(),r.getUrl().getHost());return !check.allowed();}});
+  browser.getSettings().setSupportMultipleWindows(true);
+  browser.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
+  browser.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onCreateWindow(WebView view,boolean isDialog,boolean isUserGesture,android.os.Message resultMsg){
+    if(!isUserGesture)return false;
+    WebView popup=new WebView(MainActivity.this);
+    popup.getSettings().setJavaScriptEnabled(false);
+    popup.setWebViewClient(new WebViewClient(){
+     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
+      android.net.Uri target=request.getUrl();
+      if(isPaymentGateway(target)){openPaymentBrowser(target);v.destroy();return true;}
+      // A popup is never allowed to browse arbitrary destinations inside the app.
+      v.destroy();return true;
+     }
+    });
+    WebView.WebViewTransport transport=(WebView.WebViewTransport)resultMsg.obj;
+    transport.setWebView(popup);resultMsg.sendToTarget();return true;
+   }
+  });
+  browser.setWebViewClient(new WebViewClient(){
+   @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
+    android.net.Uri target=request.getUrl();
+    if(isPaymentGateway(target)){openPaymentBrowser(target);return true;}
+    return !isPortalPage(target);
+   }
+  });
   root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
   browser.loadUrl(url);
+ }
+ private boolean isPortalPage(android.net.Uri uri){
+  return "https".equalsIgnoreCase(uri.getScheme()) && "djstage.pl".equalsIgnoreCase(uri.getHost());
+ }
+ private boolean isPaymentGateway(android.net.Uri uri){
+  if(!"https".equalsIgnoreCase(uri.getScheme()))return false;
+  String host=uri.getHost();if(host==null)return false;
+  host=host.toLowerCase(java.util.Locale.ROOT);
+  return host.equals("paynow.pl")||host.endsWith(".paynow.pl");
+ }
+ private void openPaymentBrowser(android.net.Uri target){
+  if(!isPaymentGateway(target))return;
+  try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,target)
+      .addCategory(android.content.Intent.CATEGORY_BROWSABLE));}
+  catch(android.content.ActivityNotFoundException ignored){
+   android.widget.Toast.makeText(this,"Brak przeglądarki do otwarcia Paynow",android.widget.Toast.LENGTH_LONG).show();
+  }
  }
  private static class UriCheck{
   private final String scheme,host;UriCheck(String s,String h){scheme=s;host=h;}
