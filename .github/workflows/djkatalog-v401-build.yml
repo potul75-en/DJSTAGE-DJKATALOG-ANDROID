@@ -25,14 +25,6 @@ jobs:
           test -n "$SM"
           yes | "$SM" --licenses >/dev/null || true
           "$SM" "platforms;android-35" "build-tools;35.0.0"
-      - name: Install verified DJKATALOG Safari icon
-        run: |
-          set -euo pipefail
-          curl --fail --location --max-time 30 --retry 2 "https://djstage.pl/djkatalog/app/iphone/icon-512.png" --output /tmp/djkatalog-v4-icon.png
-          echo "ca82c1caeed83014d47c91fcd9dd97c6cc08c6cce0248ca7b61f549386b3dd40  /tmp/djkatalog-v4-icon.png" | sha256sum --check --status
-          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            install -m 644 /tmp/djkatalog-v4-icon.png "app/src/main/res/mipmap-$density/ic_launcher.png"
-          done
       - name: Build release
         run: gradle --no-daemon :app:assembleRelease
       - name: Check package and version
