@@ -6,8 +6,8 @@ android {
     applicationId 'pl.djstage.djkatalog'
     minSdk 26
     targetSdk 35
-    versionCode 409
-    versionName '4.0.1.E'
+    versionCode 410
+    versionName '4.0.1.F'
   }
   buildTypes {
     debug { applicationIdSuffix '.test'; versionNameSuffix '-TEST' }
