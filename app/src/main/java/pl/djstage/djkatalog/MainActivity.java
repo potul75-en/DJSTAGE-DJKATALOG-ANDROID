@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.2.0. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.2.1. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -49,10 +49,11 @@ public final class MainActivity extends Activity {
     private static final String ANDROID_RETURN = "/app-djkatalog/payment_return_android.php";
     private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
     private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.2.0";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.2.1";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
+    private TextView addNavButton;
     private String phase = "Nie rozpoczęto";
     private int handoffs = 0;
     private boolean openedExternal = false;
@@ -106,6 +107,7 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         PaymentBridge bridge = new PaymentBridge();
         web.addJavascriptInterface(bridge, "DJSTAGEV4");
+        web.addJavascriptInterface(new AuthNavBridge(), "DJSTAGEAuth");
         // Compatibility with previously deployed PAYFIX60 checkout JS.
         web.addJavascriptInterface(bridge, "DJSTAGEPayments");
         web.setWebViewClient(new PortalClient());
@@ -117,7 +119,7 @@ public final class MainActivity extends Activity {
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setBackgroundColor(Color.rgb(7, 26, 42));
         String[] labels = {"Start", "Szukaj", "Dodaj", "Czat", "Panel DJ"};
-        String[] glyphs = {"⌂", "⌕", "⊕", "☏", "▣"};
+        String[] glyphs = {"⌂", "⌕", "⊕", "✉", "▣"};
         String[] destinations = {"home", "search", "add", "chat", "dashboard"};
         for (int i = 0; i < labels.length; i++) {
             final String destination = destinations[i];
@@ -127,6 +129,10 @@ public final class MainActivity extends Activity {
             entry.setGravity(Gravity.CENTER);
             entry.setTextColor(i == 0 ? Color.rgb(52, 237, 206) : Color.rgb(241, 247, 250));
             entry.setContentDescription("Nawigacja: " + labels[i]);
+            if ("add".equals(destination)) {
+                addNavButton=entry;
+                entry.setVisibility(View.GONE);
+            }
             entry.setOnClickListener(v -> {
                 for (int n = 0; n < navigation.getChildCount(); n++)
                     ((TextView)navigation.getChildAt(n)).setTextColor(navigation.getChildAt(n) == v ?
@@ -183,11 +189,11 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.2.0")
-            .setMessage("Wersja APK: 4.2.0\n" +
-                        "versionCode: 440\n" +
+            .setTitle("DJ-KATALOG Android V4.2.1")
+            .setMessage("Wersja APK: 4.2.1\n" +
+                        "versionCode: 441\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
-                        "Interfejs: Android 4.2.0 UI\n" +
+                        "Interfejs: Android 4.2.1 UI\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
                         "Ostatni etap: " + phase + "\n\n" +
                         "Status zapłaty potwierdza wyłącznie serwer DJSTAGE.")
@@ -257,6 +263,17 @@ public final class MainActivity extends Activity {
         "},true);})();"
     );
 
+    // APK navigation rendering only; all roles remain enforced on the server.
+    private final class AuthNavBridge {
+        @JavascriptInterface public void authenticated(boolean loggedIn) {
+            runOnUiThread(() -> {
+                if (web==null || addNavButton==null || web.getUrl()==null) return;
+                Uri page=Uri.parse(web.getUrl());
+                if(isPortal(page) && "/djkatalog/app/android_v420.php".equals(page.getPath()))
+                    addNavButton.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+            });
+        }
+    }
     private final class PaymentBridge {
         @JavascriptInterface public void open(String token, String href) {
             if (token == null || !paymentToken.equals(token)) return;
