@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1.E. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.1.F. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private static final String ANDROID_RETURN = "/app-djkatalog/payment_return_android.php";
     private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
     private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.E";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.F";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -87,15 +87,6 @@ public final class MainActivity extends Activity {
             return insets;
         });
 
-        TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.E   •   Diagnostyka");
-        version.setTextSize(10);
-        version.setTextColor(Color.rgb(95, 246, 215));
-        version.setGravity(Gravity.CENTER);
-        version.setBackgroundColor(Color.rgb(12, 38, 51));
-        version.setOnClickListener(v -> showDiagnostics());
-        root.addView(version, new LinearLayout.LayoutParams(-1, dp(26)));
-
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(7, 16, 30));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -120,6 +111,35 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new PortalClient());
         web.setWebChromeClient(new PopupClient());
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // Always-visible six-item native navigation. The web shell's own
+        // footer is hidden to avoid a double menu on its home screens.
+        LinearLayout navigation = new LinearLayout(this);
+        navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setBackgroundColor(Color.rgb(7, 26, 42));
+        String[] labels = {"Start", "DJ-e", "Terminarz", "Zapytania", "Czat", "Profil"};
+        String[] glyphs = {"⌂", "⌕", "▦", "✉", "☏", "♙"};
+        String[] destinations = {"home", "search", "calendar", "inbox", "chat", "profile"};
+        for (int i = 0; i < labels.length; i++) {
+            final String destination = destinations[i];
+            TextView entry = new TextView(this);
+            entry.setText(glyphs[i] + "\\n" + labels[i]);
+            entry.setTextSize(10);
+            entry.setGravity(Gravity.CENTER);
+            entry.setTextColor(i == 0 ? Color.rgb(52, 237, 206) : Color.rgb(241, 247, 250));
+            entry.setContentDescription("Nawigacja: " + labels[i]);
+            entry.setOnClickListener(v -> {
+                for (int n = 0; n < navigation.getChildCount(); n++)
+                    ((TextView)navigation.getChildAt(n)).setTextColor(navigation.getChildAt(n) == v ?
+                        Color.rgb(52, 237, 206) : Color.rgb(241, 247, 250));
+                if ("inbox".equals(destination)) {
+                    web.loadUrl("https://djstage.pl/djkatalog/agenda.php?a=inbox&djapp=1");
+                } else {
+                    web.loadUrl(SHELL + "#" + destination);
+                }
+            });
+            navigation.addView(entry, new LinearLayout.LayoutParams(0, dp(64), 1f));
+        }
+        root.addView(navigation, new LinearLayout.LayoutParams(-1, dp(64)));
         setContentView(root);
         root.requestApplyInsets();
         Uri returned = verifiedReturn(getIntent());
@@ -159,9 +179,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1.E")
-            .setMessage("Wersja APK: 4.0.1.E\n" +
-                        "versionCode: 409\n" +
+            .setTitle("DJ-KATALOG Android V4.0.1.F")
+            .setMessage("Wersja APK: 4.0.1.F\n" +
+                        "versionCode: 410\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
@@ -298,6 +318,12 @@ public final class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
             if (url == null) return;
+            // The in-app native footer is always available, so hide only the
+            // duplicate footer inside the Safari shell (not the page content).
+            Uri loaded = Uri.parse(url);
+            if (isPortal(loaded) && "/app-djkatalog/ios_safari_v111.php".equals(loaded.getPath())) {
+                view.evaluateJavascript("(function(){var el=document.querySelector('.foot,nav#nav');if(el)el.style.setProperty('display','none','important');})();", null);
+            }
             Uri uri = Uri.parse(url);
             if (isPortal(uri) && PROMOTIONS.equals(uri.getPath())) {
                 view.evaluateJavascript(
