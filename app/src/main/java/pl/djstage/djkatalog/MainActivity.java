@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.1.0. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.2.0. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -44,12 +44,12 @@ import org.json.JSONObject;
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
-    private static final String SHELL = "https://djstage.pl/app-djkatalog/android_v410.php";
+    private static final String SHELL = "https://djstage.pl/djkatalog/app/android_v420.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
     private static final String ANDROID_RETURN = "/app-djkatalog/payment_return_android.php";
     private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
     private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.1.0";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.2.0";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -134,7 +134,7 @@ public final class MainActivity extends Activity {
                 // Navigate without reloading the shell, preserving DJ session and
                 // state. Native footer remains visible on portal subpages.
                 if (web.getUrl() != null && isPortal(Uri.parse(web.getUrl())) &&
-                    "/app-djkatalog/android_v410.php".equals(Uri.parse(web.getUrl()).getPath())) {
+                    "/djkatalog/app/android_v420.php".equals(Uri.parse(web.getUrl()).getPath())) {
                     web.evaluateJavascript("window.DJKATALOG_NAV&&window.DJKATALOG_NAV.go("+
                         JSONObject.quote(destination)+")", null);
                 } else {
@@ -183,11 +183,11 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.1.0")
-            .setMessage("Wersja APK: 4.1.0\n" +
-                        "versionCode: 430\n" +
+            .setTitle("DJ-KATALOG Android V4.2.0")
+            .setMessage("Wersja APK: 4.2.0\n" +
+                        "versionCode: 440\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
-                        "Interfejs: Android 4.1.0 UI\n" +
+                        "Interfejs: Android 4.2.0 UI\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
                         "Ostatni etap: " + phase + "\n\n" +
                         "Status zapłaty potwierdza wyłącznie serwer DJSTAGE.")
@@ -322,13 +322,36 @@ public final class MainActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
             if (url == null) return;
-            // The in-app native footer is always available, so hide only the
-            // duplicate footer inside the Safari shell (not the page content).
-            Uri loaded = Uri.parse(url);
-            if (isPortal(loaded) && "/app-djkatalog/android_v410.php".equals(loaded.getPath())) {
-                view.evaluateJavascript("(function(){var el=document.querySelector('.foot,nav#nav');if(el)el.style.setProperty('display','none','important');})();", null);
-            }
             Uri uri = Uri.parse(url);
+            if (isPortal(uri) &&
+                ("/djkatalog/".equals(uri.getPath()) ||
+                 "/djkatalog/index.php".equals(uri.getPath())) &&
+                "panel".equals(uri.getQueryParameter("a"))) {
+                // WWW login and its existing CSRF/auth remain authoritative.
+                // Reopen the ONE DJ panel within the Android app shell.
+                view.loadUrl(SHELL + "#dashboard");
+                return;
+            }
+            if (isPortal(uri) && uri.getPath() != null &&
+                ("/djkatalog/".equals(uri.getPath()) ||
+                 "/djkatalog/index.php".equals(uri.getPath()) ||
+                 "/djkatalog/agenda.php".equals(uri.getPath()))) {
+                // Layout-only adaptation of legacy secure forms. Keep POST,
+                // CSRF, field validation and ownership checks unchanged.
+                view.evaluateJavascript(
+                    "(function(){if(document.getElementById('djk-android-form-css'))return;"
+                    + "var st=document.createElement('style');st.id='djk-android-form-css';"
+                    + "st.textContent='body{background:#06121f!important;color:#f2fafc!important;"
+                    + "font:14px/1.55 system-ui!important}body>header{display:none!important}"
+                    + "main{padding:16px!important;margin:0 auto!important;max-width:700px!important}"
+                    + ".dk-panel-sidebar{display:none!important}main input,main textarea,"
+                    + "main select{background:#102c40!important;color:white!important;"
+                    + "border:1px solid #35677a!important;border-radius:10px!important;"
+                    + "padding:10px!important}main button,main .cta{border-radius:12px!important}"
+                    + "main section{background:#0b2535!important;border:1px solid #24556a!important;"
+                    + "border-radius:14px!important;padding:12px!important}';"
+                    + "document.head.appendChild(st)})()", null);
+            }
             if (isPortal(uri) && PROMOTIONS.equals(uri.getPath())) {
                 view.evaluateJavascript(
                     "window.djstageV4Token=" + JSONObject.quote(paymentToken) + ";" +
@@ -392,11 +415,9 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
-        if (web != null && web.getUrl() != null && isPortal(Uri.parse(web.getUrl())) &&
-            "/app-djkatalog/android_v410.php".equals(Uri.parse(web.getUrl()).getPath())) {
-            web.evaluateJavascript("window.DJKATALOG_NAV&&window.DJKATALOG_NAV.back()", null);
-        } else if (web != null && web.canGoBack()) web.goBack();
-        else if (web != null) web.loadUrl(SHELL);
+        // One history: WebView + app History API, no competing native stack.
+        if (web != null && web.canGoBack()) web.goBack();
+        else if (web != null) web.loadUrl(SHELL + "#home");
         else super.onBackPressed();
     }
     @Override protected void onDestroy() {
