@@ -13,7 +13,7 @@ const notice=(v,bad=false)=>`<div class="notice${bad?' error':''}" role="status"
 const entry=(title,route,icon='◇')=>`<button type="button" class="entry" data-route="${esc(route)}"><span class="sym">${icon}</span><span>${text(title)}</span><span class="arrow">›</span></button>`;
 const button=(label,route,secondary=false)=>`<button class="btn${secondary?' secondary':''}" data-route="${esc(route)}">${text(label)}</button>`;
 const external=(label,href)=>`<a class="btn secondary" href="${safe(href)}">${text(label)}</a>`;
-let state={account:null,catalog:[],catalogPage:1,query:'',region:'',genre:'',profileId:0,slider:[],slide:0,chat:null,chatOther:0,chatName:'',month:new Date().toISOString().slice(0,7),day:'',favorites:[],loginBusy:false};
+let state={account:null,catalog:[],catalogPage:1,query:'',region:'',genre:'',profileId:0,slider:[],slide:0,chat:null,chatOther:0,chatName:'',month:(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})(),day:'',favorites:[],loginBusy:false};
 try{state.favorites=JSON.parse(localStorage.getItem('dj420_favorites')||'[]').filter(Number.isInteger)}catch(_){state.favorites=[]}
 let current='home',req=0,slideTimer=null,chatTimer=null;
 function title(name=''){return `<div class="head"><button type="button" class="back" data-back aria-label="Wstecz">‹</button><div class="brand">DJ<span>-KATALOG</span></div><div class="right"></div></div>${name?`<h1>${text(name)}</h1>`:''}`}
