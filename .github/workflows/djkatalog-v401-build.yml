@@ -25,8 +25,20 @@ jobs:
           test -n "$SM"
           yes | "$SM" --licenses >/dev/null || true
           "$SM" "platforms;android-35" "build-tools;35.0.0"
-      - name: Build release
-        run: gradle --no-daemon :app:assembleRelease
+      - name: Build release (retry transient Maven 429)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if gradle --no-daemon :app:assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Build failed after retry attempts"
+              exit 1
+            fi
+            echo "Dependency fetch/build failed, attempt $attempt; retrying after cooldown"
+            sleep $((attempt * 35))
+          done
       - name: Check package and version
         run: |
           set -euo pipefail
