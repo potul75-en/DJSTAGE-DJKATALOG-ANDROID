@@ -1,4 +1,4 @@
-name: DJSTAGE Android 4.0.1.A.A signed return fix
+name: DJSTAGE Android 4.0.1.A signed return fix
 on:
   push:
     branches: [release/android-v401a-return-fix]
@@ -33,7 +33,7 @@ jobs:
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/payfix56-badging.txt
-          grep -q "package: name='pl.djstage.djkatalog' versionCode='405' versionName='4.0.1.A.A'" /tmp/payfix56-badging.txt
+          grep -q "package: name='pl.djstage.djkatalog' versionCode='405' versionName='4.0.1.A'" /tmp/payfix56-badging.txt
       - name: Archive UNSIGNED candidate (not installable over existing app)
         uses: actions/upload-artifact@v4
         with:
