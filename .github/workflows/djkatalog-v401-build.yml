@@ -1,7 +1,7 @@
-name: DJSTAGE Android 4.0.1.B signed return fix
+name: DJSTAGE Android 4.0.1.C signed return fix
 on:
   push:
-    branches: [release/android-v401b-verified-paynow-return]
+    branches: [release/android-v401c-payment-return-action]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,11 +45,11 @@ jobs:
           APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/payfix56-badging.txt
-          grep -q "package: name='pl.djstage.djkatalog' versionCode='406' versionName='4.0.1.B'" /tmp/payfix56-badging.txt
+          grep -q "package: name='pl.djstage.djkatalog' versionCode='407' versionName='4.0.1.C'" /tmp/payfix56-badging.txt
       - name: Archive UNSIGNED candidate (not installable over existing app)
         uses: actions/upload-artifact@v4
         with:
-          name: DJKATALOG-4.0.1.B-UNSIGNED-DO-NOT-INSTALL
+          name: DJKATALOG-4.0.1.C-UNSIGNED-DO-NOT-INSTALL
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
@@ -76,13 +76,13 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs --verbose "$RUNNER_TEMP/signed.apk" > /tmp/djstage-cert.txt
           grep -q '15dfa97e74978c0b89448569f488ba3815babbed24cda71bc0acd220c22deda2' /tmp/djstage-cert.txt || { echo "STOP: publisher cert mismatch"; exit 1; }
           mkdir -p dist
-          cp "$RUNNER_TEMP/signed.apk" dist/DJKATALOG-Android-v4.0.1.B-SIGNED.apk
+          cp "$RUNNER_TEMP/signed.apk" dist/DJKATALOG-Android-v4.0.1.C-SIGNED.apk
           sha256sum dist/*.apk > dist/SHA256.txt
       - name: Archive signed release ONLY when cert matches original
-        if: ${{ hashFiles('dist/DJKATALOG-Android-v4.0.1.B-SIGNED.apk') != '' }}
+        if: ${{ hashFiles('dist/DJKATALOG-Android-v4.0.1.C-SIGNED.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: DJKATALOG-4.0.1.B-SIGNED-ORIGINAL-CERT-VERIFIED
+          name: DJKATALOG-4.0.1.C-SIGNED-ORIGINAL-CERT-VERIFIED
           path: dist/*
           if-no-files-found: error
           retention-days: 7
