@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1.C. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.1.D. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
     private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
     private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.C";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.D";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.C   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.D   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -146,13 +146,21 @@ public final class MainActivity extends Activity {
     private static Uri verifiedReturn(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
         Uri uri = intent.getData();
+        if (uri == null) return null;
+        // Explicit user-gesture return from Chrome on the DJSTAGE callback page.
+        // This is a navigation-only deep link; never infer payment status from it.
+        if ("djstage-djkatalog".equalsIgnoreCase(uri.getScheme()) &&
+            "return".equalsIgnoreCase(uri.getHost()) &&
+            (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath()))) {
+            return Uri.parse(PROMOTIONS_URL);
+        }
         return isPortal(uri) && PROMOTIONS.equals(uri.getPath()) ? uri : null;
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1.C")
-            .setMessage("Wersja APK: 4.0.1.C\n" +
-                        "versionCode: 407\n" +
+            .setTitle("DJ-KATALOG Android V4.0.1.D")
+            .setMessage("Wersja APK: 4.0.1.D\n" +
+                        "versionCode: 408\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
