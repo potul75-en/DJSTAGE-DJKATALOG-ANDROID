@@ -339,18 +339,11 @@ public final class MainActivity extends Activity {
                 // Layout-only adaptation of legacy secure forms. Keep POST,
                 // CSRF, field validation and ownership checks unchanged.
                 view.evaluateJavascript(
-                    "(function(){if(document.getElementById('djk-android-form-css'))return;"
-                    + "var st=document.createElement('style');st.id='djk-android-form-css';"
-                    + "st.textContent='body{background:#06121f!important;color:#f2fafc!important;"
-                    + "font:14px/1.55 system-ui!important}body>header{display:none!important}"
-                    + "main{padding:16px!important;margin:0 auto!important;max-width:700px!important}"
-                    + ".dk-panel-sidebar{display:none!important}main input,main textarea,"
-                    + "main select{background:#102c40!important;color:white!important;"
-                    + "border:1px solid #35677a!important;border-radius:10px!important;"
-                    + "padding:10px!important}main button,main .cta{border-radius:12px!important}"
-                    + "main section{background:#0b2535!important;border:1px solid #24556a!important;"
-                    + "border-radius:14px!important;padding:12px!important}';"
-                    + "document.head.appendChild(st)})()", null);
+                    "(function(){if(document.getElementById('djk-android420-legacy'))return;"
+                    + "var css=document.createElement('link');"
+                    + "css.id='djk-android420-legacy';css.rel='stylesheet';"
+                    + "css.href='/djkatalog/app/android_v420_legacy.css?v=420';"
+                    + "document.head.appendChild(css)})()", null);
             }
             if (isPortal(uri) && PROMOTIONS.equals(uri.getPath())) {
                 view.evaluateJavascript(
