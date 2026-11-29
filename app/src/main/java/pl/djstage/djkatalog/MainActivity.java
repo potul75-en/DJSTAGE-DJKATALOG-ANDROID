@@ -39,7 +39,7 @@ import android.widget.Toast;
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
-    private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310_restored.php";
+    private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310.php";
     private static final String RETURN_PATH = "/djkatalog/promotions.php";
     private static final String UA_MARKER = " DJSTAGEAPP/3.1.5";
     private WebView web;
@@ -161,7 +161,7 @@ public final class MainActivity extends Activity {
         // On an already loaded screen, use the original DJKATALOG_NAV contract;
         // when inside login, order/payment or DJ panel return to the proper shell.
         Uri current=Uri.parse(web.getUrl()==null?"":web.getUrl());
-        if (isPortal(current)&&"/djkatalog/app/mobile_v310_restored.php".equals(current.getPath())) {
+        if (isPortal(current)&&"/djkatalog/app/mobile_v310.php".equals(current.getPath())) {
             String cmd = "(function(){return !!(window.DJKATALOG_NAV&&window.DJKATALOG_NAV.go('"+page+"'));})()";
             web.evaluateJavascript(cmd, ok -> {
                 if (!"true".equals(ok)) web.loadUrl(HOME+"#"+page);
@@ -363,7 +363,7 @@ public final class MainActivity extends Activity {
             super.onPageFinished(view, url);
             if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
                 Uri loaded = Uri.parse(url);
-                if ("/djkatalog/app/mobile_v310_restored.php".equals(loaded.getPath())) {
+                if ("/djkatalog/app/mobile_v310.php".equals(loaded.getPath())) {
                     view.evaluateJavascript("document.documentElement.classList.add('dj-native-nav');", null);
                 }
                 currentPagePath = loaded.getPath() == null ? "?" : loaded.getPath();
