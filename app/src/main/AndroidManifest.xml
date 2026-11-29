@@ -9,6 +9,7 @@
     <category android:name="android.intent.category.DEFAULT"/>
     <category android:name="android.intent.category.BROWSABLE"/>
     <data android:scheme="https" android:host="djstage.pl" android:path="/djkatalog/promotions.php"/>
+    <data android:scheme="https" android:host="djstage.pl" android:path="/app-djkatalog/payment_return_android.php"/>
    </intent-filter>
    <intent-filter>
     <action android:name="android.intent.action.VIEW"/>
