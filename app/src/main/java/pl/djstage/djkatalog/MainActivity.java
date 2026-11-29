@@ -32,19 +32,22 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 /**
- * DJ-KATALOG Android 3.1.4 — payment handoff.
+ * DJ-KATALOG Android 3.1.5 — payment handoff.
  * The DJ interface (chat, calendar, profile, bottom navigation) remains the
  * existing live website: https://djstage.pl/djkatalog/app/mobile_v310.php.
  * Payments are ALWAYS created and verified on the server, never by this APK.
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
-    private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310.php";
+    private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310_restored.php";
     private static final String RETURN_PATH = "/djkatalog/promotions.php";
-    private static final String UA_MARKER = " DJSTAGEAPP/3.1.4";
+    private static final String UA_MARKER = " DJSTAGEAPP/3.1.5";
     private WebView web;
     private FrameLayout frame;
     private TextView versionStrip;
+    private LinearLayout nativeNav;
+    private static final int NAV_BG=Color.rgb(7,20,35);
+    private static final int NAV_TURQUOISE=Color.rgb(65,242,206);
     private String lastPaymentPhase = "Nie rozpoczęto płatności";
     private String currentPagePath = "Start";
     private int clickCount = 0;
@@ -67,7 +70,7 @@ public final class MainActivity extends Activity {
             });
         }
         versionStrip = new TextView(this);
-        versionStrip.setText("DJ-KATALOG  •  APK 3.1.4  •  dotknij: diagnostyka");
+        versionStrip.setText("DJ-KATALOG  •  APK 3.1.5  •  dotknij: diagnostyka");
         versionStrip.setTextSize(11);
         versionStrip.setTypeface(null, Typeface.BOLD);
         versionStrip.setTextColor(Color.rgb(4, 39, 44));
@@ -81,6 +84,7 @@ public final class MainActivity extends Activity {
         frame.setBackgroundColor(Color.rgb(7, 15, 30));
         root.addView(frame, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        addRestoredNativeNav(root);
         setContentView(root);
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -105,15 +109,75 @@ public final class MainActivity extends Activity {
     }
 
 
+
+    /** Recreates the six native tabs of the original signed DJ-KATALOG 3.1.0 FINAL.
+     * The web layer supplies chat, agenda, gallery, and all authenticated data.
+     * The native nav stays outside WebView, above Android's system gesture area.
+     */
+    private void addRestoredNativeNav(LinearLayout root) {
+        nativeNav = new LinearLayout(this);
+        nativeNav.setOrientation(LinearLayout.HORIZONTAL);
+        nativeNav.setBackgroundColor(NAV_BG);
+        nativeNav.setGravity(Gravity.CENTER_VERTICAL);
+        nativeNav.setPadding(dp(2),dp(3),dp(2),dp(4));
+        addNav("⌂", "Start", "home");
+        addNav("⌕", "Szukaj", "search");
+        addNav("♡", "Ulubione", "favorites");
+        addNav("☏", "Czat", "chat");
+        addNav("♙", "Profil", "profile");
+        addNav("▦", "Panel DJ", "dashboard");
+        root.addView(nativeNav,new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(68)));
+    }
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+    private void addNav(String symbol, String label, String page) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER);
+        cell.setClickable(true);
+        cell.setFocusable(true);
+        cell.setContentDescription(label);
+        TextView ico = new TextView(this);
+        ico.setText(symbol);
+        ico.setTextSize(22);
+        ico.setTextColor(NAV_TURQUOISE);
+        ico.setGravity(Gravity.CENTER);
+        TextView cap = new TextView(this);
+        cap.setText(label);
+        cap.setTextSize(10);
+        cap.setTextColor(Color.rgb(193,216,231));
+        cap.setGravity(Gravity.CENTER);
+        cap.setSingleLine(true);
+        cell.addView(ico);
+        cell.addView(cap);
+        cell.setOnClickListener(v -> navigateNative(page));
+        nativeNav.addView(cell,new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT,1f));
+    }
+    private void navigateNative(String page) {
+        if (web == null) return;
+        if (!("home".equals(page)||"search".equals(page)||"favorites".equals(page)||
+              "chat".equals(page)||"profile".equals(page)||"dashboard".equals(page))) return;
+        // On an already loaded screen, use the original DJKATALOG_NAV contract;
+        // when inside login, order/payment or DJ panel return to the proper shell.
+        Uri current=Uri.parse(web.getUrl()==null?"":web.getUrl());
+        if (isPortal(current)&&"/djkatalog/app/mobile_v310_restored.php".equals(current.getPath())) {
+            String cmd = "(function(){return !!(window.DJKATALOG_NAV&&window.DJKATALOG_NAV.go('"+page+"'));})()";
+            web.evaluateJavascript(cmd, ok -> {
+                if (!"true".equals(ok)) web.loadUrl(HOME+"#"+page);
+            });
+        } else web.loadUrl(HOME+"#"+page);
+    }
+
     private void diagnostic(String status) {
         lastPaymentPhase = status;
         if (versionStrip != null) versionStrip.setContentDescription(
-                "DJ-KATALOG APK 3.1.4, status płatności: " + status +
+                "DJ-KATALOG APK 3.1.5, status płatności: " + status +
                 ". Dotknij, aby zobaczyć diagnostykę.");
     }
 
     private void showPaymentDiagnostics() {
-        String message = "Wersja aplikacji (APK): 3.1.4\n" +
+        String message = "Wersja aplikacji (APK): 3.1.5\n" +
                 "versionCode: 314\n" +
                 "Pakiet: pl.djstage.djkatalog\n" +
                 "Ostatnia strona: " + currentPagePath + "\n" +
@@ -299,6 +363,9 @@ public final class MainActivity extends Activity {
             super.onPageFinished(view, url);
             if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
                 Uri loaded = Uri.parse(url);
+                if ("/djkatalog/app/mobile_v310_restored.php".equals(loaded.getPath())) {
+                    view.evaluateJavascript("document.documentElement.classList.add('dj-native-nav');", null);
+                }
                 currentPagePath = loaded.getPath() == null ? "?" : loaded.getPath();
                 diagnostic("Załadowano stronę portalu");
                 view.evaluateJavascript(V310_UI_JS, null);
