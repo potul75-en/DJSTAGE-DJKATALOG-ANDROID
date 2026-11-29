@@ -30,7 +30,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.2. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.2";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V4.0.2   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -140,14 +140,14 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1")
-            .setMessage("Wersja APK: 4.0.1\n" +
-                        "versionCode: 401\n" +
+            .setTitle("DJ-KATALOG Android V4.0.2")
+            .setMessage("Wersja APK: 4.0.2\n" +
+                        "versionCode: 402\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
                         "Ostatni etap: " + phase + "\n\n" +
-                        "Status zapłaty potwierdza wyłącznie serwer DJSTAGE.")
+                        "W Paynow TEST wybierz BLIK, a kod wpisz na stronie operatora. Sam powrót nie potwierdza zapłaty. Status sprawdza serwer DJSTAGE.")
             .setPositiveButton("Zamknij", null).show();
     }
     private void openExternal(Uri url) {
@@ -312,13 +312,13 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        if (openedExternal && web != null) {
+        // BLIK68: do NOT reload promotions.php or trigger payment verification
+        // merely because the PSP browser lost focus or Android resumed.
+        // Only a provider return App Link (onNewIntent) or a deliberate
+        // user-triggered status check may load the payment page.
+        if (openedExternal) {
             openedExternal = false;
-            phase = "Powrót z przeglądarki — płatność do weryfikacji";
-            if (web.getUrl() != null &&
-                PROMOTIONS.equals(Uri.parse(web.getUrl()).getPath())) {
-                web.loadUrl("https://djstage.pl/djkatalog/promotions.php#historia");
-            }
+            phase = "Powrót do aplikacji bez potwierdzenia zapłaty — sprawdź status po autoryzacji BLIK";
         }
     }
     @Override public void onBackPressed() {
