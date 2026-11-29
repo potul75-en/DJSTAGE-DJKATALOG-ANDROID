@@ -2,9 +2,13 @@ package pl.djstage.djkatalog;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -30,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1.B. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.1.C. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -42,7 +46,9 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.B";
+    private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
+    private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.C";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -81,7 +87,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.B   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.C   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -119,8 +125,8 @@ public final class MainActivity extends Activity {
         // A verified Android App Link should re-open the existing authenticated
         // shell, never the browser's guarded promotions URL. On cold start,
         // the external browser has a separate cookie jar from this WebView.
-        if (returned != null) phase = "Powrót po płatności — otwieram panel DJ";
-        web.loadUrl(SHELL);
+        if (returned != null) phase = "Promocje i abonament — powrót po płatności";
+        web.loadUrl(returned == null ? SHELL : PROMOTIONS_URL);
     }
 
     private int dp(float value) {
@@ -144,9 +150,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1.B")
-            .setMessage("Wersja APK: 4.0.1.B\n" +
-                        "versionCode: 406\n" +
+            .setTitle("DJ-KATALOG Android V4.0.1.C")
+            .setMessage("Wersja APK: 4.0.1.C\n" +
+                        "versionCode: 407\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
@@ -164,7 +170,27 @@ public final class MainActivity extends Activity {
         try {
             openedExternal = true;
             phase = "Otwieranie operatora w Chrome Custom Tabs";
-            CustomTabsIntent tab = new CustomTabsIntent.Builder().setShowTitle(true).build();
+            // The external Paynow browser cannot be closed by WebView. Give the
+            // DJ an explicit, reliable return control in Chrome Custom Tabs.
+            Intent back = new Intent(this, MainActivity.class)
+                .setAction(ACTION_RETURN_PAYMENT)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent backToApp = PendingIntent.getActivity(this, 4107, back,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Bitmap backIcon = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(backIcon);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(5f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(31f, 24f, 14f, 24f, paint);
+            canvas.drawLine(14f, 24f, 23f, 14f, paint);
+            canvas.drawLine(14f, 24f, 23f, 34f, paint);
+            CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .setActionButton(backIcon, "Wróć do aplikacji DJ-KATALOG", backToApp, true)
+                .addMenuItem("Wróć do DJ-KATALOG — Promocje i abonament", backToApp)
+                .build();
             tab.launchUrl(this, url);
             phase = "Adres przekazany do przeglądarki";
         } catch (ActivityNotFoundException | SecurityException exception) {
@@ -308,21 +334,22 @@ public final class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         Uri returned = verifiedReturn(intent);
-        if (returned != null && web != null) {
+        if (web != null && (returned != null || ACTION_RETURN_PAYMENT.equals(intent.getAction()))) {
             openedExternal = false;
-            // App Link can be delivered without sharing Chrome cookies.
-            // Never deep-link directly to the guarded promotions page.
-            phase = "Powrót do panelu DJ-a — sprawdź status płatności";
-            web.loadUrl(SHELL);
+            // This remains inside our authenticated WebView, not Chrome's cookie jar.
+            // Returning never marks an order as paid.
+            phase = "Promocje i abonament — weryfikacja płatności na serwerze";
+            web.loadUrl(PROMOTIONS_URL);
         }
     }
     @Override protected void onResume() {
         super.onResume();
         if (openedExternal && web != null) {
             openedExternal = false;
-            // Preserve WebView and its authenticated cookies on Custom Tabs return.
-            // No server status update or automatic checkout retry here.
-            phase = "Powrót z Paynow — sesja aplikacji zachowana";
+            // User pressed the native X/Back button in Chrome Custom Tabs.
+            // Reload promotions INSIDE the authenticated WebView.
+            phase = "Powrót z Paynow — Promocje i abonament w aplikacji";
+            web.loadUrl(PROMOTIONS_URL);
         }
     }
     @Override public void onBackPressed() {
