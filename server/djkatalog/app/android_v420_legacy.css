@@ -1,0 +1,15 @@
+/* Android APK 4.2 ONLY: adapt original authorized portal forms visually.
+   Loaded by native WebView with link[rel=stylesheet], allowed by portal CSP style-src 'self'.
+   No script or business-logic changes. */
+html,body{background:#06121f!important;color:#f2fafc!important;font:14px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif!important;color-scheme:dark}
+body>header{display:none!important}
+body>main,body>div>main,main{padding:14px!important;margin:0 auto!important;max-width:700px!important;width:100%!important}
+.dk-panel-sidebar{display:none!important}
+main input,main textarea,main select{background:#102c40!important;color:#fff!important;border:1px solid #35677a!important;border-radius:10px!important;padding:10px!important;max-width:100%}
+main button,main .cta,main input[type=submit],main a.cta{border-radius:12px!important;min-height:42px!important}
+main section,.dk-panel-tiles>section{background:#0b2535!important;border:1px solid #24556a!important;border-radius:14px!important;padding:12px!important;color:#f2fafc!important}
+main a{color:#2ce7d2!important}
+main h1,main h2,main h3{color:#f2fafc!important}
+main table{max-width:100%;display:block;overflow-x:auto}
+main img{max-width:100%;height:auto}
+main form{max-width:100%;overflow-wrap:anywhere}
