@@ -25,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.browser.customtabs.CustomTabsIntent;
-import androidx.core.view.WindowCompat;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -58,7 +57,10 @@ public final class MainActivity extends Activity {
         window.setNavigationBarColor(Color.rgb(7, 16, 30));
         // This root consumes top AND bottom insets on every Android release.
         // The Safari web shell's own 6-button footer stays above system gestures.
-        WindowCompat.setDecorFitsSystemWindows(window, false);
+        window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(7, 16, 30));
