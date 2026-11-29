@@ -30,7 +30,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V3.7.7.C. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/3.7.7.C";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V3.7.7.C   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -140,9 +140,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1")
-            .setMessage("Wersja APK: 4.0.1\n" +
-                        "versionCode: 401\n" +
+            .setTitle("DJ-KATALOG Android V3.7.7.C")
+            .setMessage("Wersja APK: 3.7.7.C\n" +
+                        "versionCode: 404\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
@@ -306,19 +306,20 @@ public final class MainActivity extends Activity {
         Uri returned = verifiedReturn(intent);
         if (returned != null && web != null) {
             openedExternal = false;
-            phase = "Powrót do DJSTAGE — status sprawdza serwer";
-            web.loadUrl(returned.toString());
+            phase = "Powrót do istniejącej sesji aplikacji — sprawdź status płatności";
+            // Chrome Custom Tabs does not share the app WebView session.
+            // Do not reload the guarded promotions.php in a new browser context.
+            web.loadUrl(SHELL);
         }
     }
     @Override protected void onResume() {
         super.onResume();
         if (openedExternal && web != null) {
             openedExternal = false;
-            phase = "Powrót z przeglądarki — płatność do weryfikacji";
-            if (web.getUrl() != null &&
-                PROMOTIONS.equals(Uri.parse(web.getUrl()).getPath())) {
-                web.loadUrl("https://djstage.pl/djkatalog/promotions.php#historia");
-            }
+            phase = "Powrót do panelu DJ-a — status płatności ustala serwer";
+            // Returning from Custom Tabs is NOT payment confirmation.
+            // Restore the logged-in app shell, preserving WebView cookies.
+            web.loadUrl(SHELL);
         }
     }
     @Override public void onBackPressed() {
