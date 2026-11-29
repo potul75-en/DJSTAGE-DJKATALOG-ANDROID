@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < labels.length; i++) {
             final String destination = destinations[i];
             TextView entry = new TextView(this);
-            entry.setText(glyphs[i] + "\\n" + labels[i]);
+            entry.setText(glyphs[i] + "\n" + labels[i]);
             entry.setTextSize(10);
             entry.setGravity(Gravity.CENTER);
             entry.setTextColor(i == 0 ? Color.rgb(52, 237, 206) : Color.rgb(241, 247, 250));
