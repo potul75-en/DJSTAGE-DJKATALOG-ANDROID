@@ -30,7 +30,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1.A. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.1.B. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.A";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.B";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.A   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V4.0.1.B   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -116,7 +116,11 @@ public final class MainActivity extends Activity {
         setContentView(root);
         root.requestApplyInsets();
         Uri returned = verifiedReturn(getIntent());
-        web.loadUrl(returned == null ? SHELL : returned.toString());
+        // A verified Android App Link should re-open the existing authenticated
+        // shell, never the browser's guarded promotions URL. On cold start,
+        // the external browser has a separate cookie jar from this WebView.
+        if (returned != null) phase = "Powrót po płatności — otwieram panel DJ";
+        web.loadUrl(SHELL);
     }
 
     private int dp(float value) {
@@ -140,9 +144,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1.A")
-            .setMessage("Wersja APK: 4.0.1.A\n" +
-                        "versionCode: 405\n" +
+            .setTitle("DJ-KATALOG Android V4.0.1.B")
+            .setMessage("Wersja APK: 4.0.1.B\n" +
+                        "versionCode: 406\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
