@@ -30,7 +30,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.2. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V3.7.8. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -42,7 +42,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
     private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.2";
+    private static final String AGENT = " DJSTAGE_ANDROID_V3/3.7.8";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
         });
 
         TextView version = new TextView(this);
-        version.setText("DJ-KATALOG   •   ANDROID V4.0.2   •   Diagnostyka");
+        version.setText("DJ-KATALOG   •   ANDROID V3.7.8   •   Diagnostyka");
         version.setTextSize(10);
         version.setTextColor(Color.rgb(95, 246, 215));
         version.setGravity(Gravity.CENTER);
@@ -140,9 +140,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.2")
-            .setMessage("Wersja APK: 4.0.2\n" +
-                        "versionCode: 402\n" +
+            .setTitle("DJ-KATALOG Android V3.7.8")
+            .setMessage("Wersja APK: 3.7.8\n" +
+                        "versionCode: 403\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
