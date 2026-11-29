@@ -1,146 +1,398 @@
 package pl.djstage.djkatalog;
 
 import android.app.Activity;
-import android.os.Bundle;
-import android.graphics.Color;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.view.View;
+import android.app.AlertDialog;
+import android.graphics.Typeface;
 import android.view.Gravity;
-import android.view.WindowInsets;
-import android.graphics.Insets;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
-import android.view.inputmethod.EditorInfo;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
+import android.os.Bundle;
+import android.os.Message;
+import android.view.WindowInsets;
+import android.view.View;
+import android.webkit.CookieManager;
+import androidx.browser.customtabs.CustomTabsIntent;
+import android.webkit.JavascriptInterface;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.UUID;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
-import android.widget.*;
-import android.text.TextUtils;
-import org.json.*;
-import java.io.InputStream;
-import java.net.*;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
-public class MainActivity extends Activity {
- private static final String BASE="https://djstage.pl";
- private static final int BG=0xff0b1023, PANEL=0xff1a2140, INK=Color.WHITE, MUTED=0xffb9c4dd, ACCENT=0xffad84ff;
- private final ExecutorService executor=Executors.newFixedThreadPool(3);
- private LinearLayout root,content;
- private ScrollView scrolling;
- private WebView browser;
- private int profile=0;
- private int dp(int value){return (int)(getResources().getDisplayMetrics().density*value+.5f);}
- @Override public void onCreate(Bundle state){super.onCreate(state); getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG); catalog("");}
- private TextView label(String txt,int sp,int color){TextView v=new TextView(this);v.setText(txt);v.setTextColor(color);v.setTextSize(sp);v.setPadding(dp(10),dp(10),dp(10),dp(10));return v;}
- private LinearLayout column(){LinearLayout x=new LinearLayout(this);x.setOrientation(1);return x;}
- private Button button(String title,Runnable fn){Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setOnClickListener(v->fn.run());return b;}
- private void screen(String title){
-  if(browser!=null){browser.destroy();browser=null;}
-  root=column();root.setBackgroundColor(BG);
-  // Android 15+: adjust content insets for both 3-button and gesture navigation.
-  root.setOnApplyWindowInsetsListener((view, insets) -> {
-    int safeTop, safeBottom;
-    if (Build.VERSION.SDK_INT >= 30) {
-      Insets safe=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-      safeTop=safe.top;safeBottom=safe.bottom;
-    } else {
-      safeTop=insets.getSystemWindowInsetTop();
-      safeBottom=insets.getSystemWindowInsetBottom();
+/**
+ * DJ-KATALOG Android 3.1.4 — payment handoff.
+ * The DJ interface (chat, calendar, profile, bottom navigation) remains the
+ * existing live website: https://djstage.pl/djkatalog/app/mobile_v310.php.
+ * Payments are ALWAYS created and verified on the server, never by this APK.
+ */
+public final class MainActivity extends Activity {
+    private static final String HOST = "djstage.pl";
+    private static final String HOME = "https://djstage.pl/djkatalog/app/mobile_v310.php";
+    private static final String RETURN_PATH = "/djkatalog/promotions.php";
+    private static final String UA_MARKER = " DJSTAGEAPP/3.1.4";
+    private WebView web;
+    private FrameLayout frame;
+    private TextView versionStrip;
+    private String lastPaymentPhase = "Nie rozpoczęto płatności";
+    private String currentPagePath = "Start";
+    private int clickCount = 0;
+    private boolean leftForPayment = false;
+    private final String paymentToken = UUID.randomUUID().toString();
+
+    @Override public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(Color.rgb(7, 15, 30));
+        getWindow().setNavigationBarColor(Color.rgb(7, 15, 30));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.rgb(7, 15, 30));
+        // System bar padding belongs to the full native root, not the WebView.
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return insets;
+            });
+        }
+        versionStrip = new TextView(this);
+        versionStrip.setText("DJ-KATALOG  •  APK 3.1.4  •  dotknij: diagnostyka");
+        versionStrip.setTextSize(11);
+        versionStrip.setTypeface(null, Typeface.BOLD);
+        versionStrip.setTextColor(Color.rgb(4, 39, 44));
+        versionStrip.setBackgroundColor(Color.rgb(55, 231, 201));
+        versionStrip.setGravity(Gravity.CENTER);
+        int stripHeight = Math.round(30 * getResources().getDisplayMetrics().density);
+        root.addView(versionStrip, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, stripHeight));
+        versionStrip.setOnClickListener(v -> showPaymentDiagnostics());
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.rgb(7, 15, 30));
+        root.addView(frame, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(root);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        if (Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(true);
+        s.setUserAgentString(s.getUserAgentString() + UA_MARKER);
+        WebView.setWebContentsDebuggingEnabled(false);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.addJavascriptInterface(new TrustedPaymentBridge(), "DJSTAGEPayments");
+        web.setWebViewClient(new PaymentWebViewClient());
+        web.setWebChromeClient(new PaymentChromeClient());
+        frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        Uri start = verifiedReturn(getIntent());
+        web.loadUrl(start == null ? HOME : start.toString());
     }
-    view.setPadding(0,safeTop,0,safeBottom);
-    return insets;
-  });
-  setContentView(root);
-  root.requestApplyInsets();
-  root.addView(label("DJ-KATALOG   •   "+title,21,INK));
-  scrolling=new ScrollView(this); scrolling.setFillViewport(true); content=column();content.setPadding(dp(8),dp(6),dp(8),dp(12));scrolling.addView(content);
-  root.addView(scrolling,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout menu=new LinearLayout(this); root.addView(menu);
-  Button a=button("DJ-e",()->catalog("")); Button b=button("Szukaj",()->catalog(""));Button c=button("Panel DJ-a",()->web(BASE+"/djkatalog/?a=panel"));
-  menu.addView(a,new LinearLayout.LayoutParams(0,dp(56),1));menu.addView(b,new LinearLayout.LayoutParams(0,dp(56),1));menu.addView(c,new LinearLayout.LayoutParams(0,dp(56),1));
- }
- private JSONObject api(String query)throws Exception {
-  URL url=new URL(BASE+"/djkatalog/app/api.php?"+query);
-  HttpURLConnection conn=(HttpURLConnection)url.openConnection();
-  conn.setConnectTimeout(12000);conn.setReadTimeout(12000);conn.setInstanceFollowRedirects(false);
-  try{if(conn.getResponseCode()!=200)throw new Exception("HTTP "+conn.getResponseCode()); try(InputStream in=conn.getInputStream()){byte[] bytes=in.readNBytes(1024*1024);return new JSONObject(new String(bytes,StandardCharsets.UTF_8));}}
-  finally{conn.disconnect();}
- }
- private void async(String query,java.util.function.Consumer<JSONObject> done,TextView status){
-  executor.execute(()->{try{JSONObject data=api(query);if(!data.optBoolean("ok",false))throw new Exception(data.optString("error"));runOnUiThread(()->{if(isFinishing()||isDestroyed())return;done.accept(data);});}
-  catch(Exception error){runOnUiThread(()->{if(status!=null)status.setText("Nie można wczytać danych. Sprawdź połączenie i spróbuj ponownie.");});}});
- }
- private void catalog(String value){
-  profile=0;screen("ODKRYWAJ DJ-ÓW");
-  TextView title=label("Odkryj swojego DJ-a",24,INK);content.addView(title);
-  EditText search=new EditText(this);search.setHint("Nazwa DJ-a lub miasto");search.setTextColor(INK);search.setHintTextColor(MUTED);search.setSingleLine(true);search.setText(value);search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);content.addView(search);
-  LinearLayout results=column();content.addView(results);
-  Runnable load=()->{
-   results.removeAllViews();TextView status=label("Wczytywanie katalogu…",14,MUTED);results.addView(status);
-   try{String q=URLEncoder.encode(search.getText().toString(),"UTF-8");async("mode=catalog&q="+q, data->{
-    results.removeAllViews();JSONArray items=data.optJSONArray("items");
-    if(items==null||items.length()==0){results.addView(label("Brak profili",16,MUTED));return;}
-    for(int i=0;i<items.length();i++){JSONObject p=items.optJSONObject(i);if(p!=null)card(results,p);}
-   },status);}catch(Exception ignored){status.setText("Błędne wyszukiwanie");}
-  };
-  content.addView(button("Szukaj DJ-a",load));
-  search.setOnEditorActionListener((v,action,event)->{load.run();return true;});
-  load.run();
- }
- private void card(LinearLayout parent,JSONObject data){
-  int id=data.optInt("id");LinearLayout row=new LinearLayout(this);row.setPadding(dp(9),dp(9),dp(9),dp(9));row.setBackgroundColor(PANEL);
-  LinearLayout.LayoutParams margin=new LinearLayout.LayoutParams(-1,-2);margin.setMargins(0,0,0,dp(8));parent.addView(row,margin);
-  ImageView picture=new ImageView(this);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);row.addView(picture,new LinearLayout.LayoutParams(dp(94),dp(98)));image(picture,data.optString("image"));
-  LinearLayout info=column();info.addView(label(data.optString("name"),19,INK));info.addView(label(data.optString("city")+" · "+data.optString("genres"),12,MUTED));
-  row.addView(info,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->detail(id));
- }
- private void image(ImageView image,String path){
-  if(path==null||path.isEmpty()||path.equals("null"))return;
-  executor.execute(()->{HttpURLConnection c=null;try{URL url=new URL(path.startsWith("/")?BASE+path:path);if(!"https".equals(url.getProtocol()))return;c=(HttpURLConnection)url.openConnection();c.setConnectTimeout(9000);c.setReadTimeout(9000);try(InputStream in=c.getInputStream()){Bitmap b=BitmapFactory.decodeStream(in);if(b!=null)runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())image.setImageBitmap(b);});}}
-  catch(Exception ignored){}finally{if(c!=null)c.disconnect();}});
- }
- private void detail(int id){
-  profile=id;screen("PROFIL");content.addView(button("‹ Katalog",()->catalog("")));
-  TextView status=label("Wczytywanie profilu…",15,MUTED);content.addView(status);
-  async("mode=profile&id="+id, d->{content.removeView(status);JSONObject p=d.optJSONObject("profile");if(p==null)return;
-   ImageView hero=new ImageView(this);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);content.addView(hero,new LinearLayout.LayoutParams(-1,dp(170)));image(hero,p.optString("hero"));
-   content.addView(label(p.optString("name"),26,INK));content.addView(label(p.optString("city")+" • "+p.optString("genres"),14,MUTED));
-   content.addView(label("O artyście",19,ACCENT));content.addView(label(p.optString("bio"),15,INK));
-   JSONArray gallery=p.optJSONArray("gallery");if(gallery!=null&&gallery.length()>0){content.addView(label("Galeria zdjęć",19,ACCENT));HorizontalScrollView slider=new HorizontalScrollView(this);LinearLayout items=new LinearLayout(this);items.setOrientation(0);
-    for(int i=0;i<gallery.length();i++){ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.CENTER_CROP);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(225),dp(180));lp.rightMargin=dp(8);items.addView(iv,lp);image(iv,gallery.optString(i));}
-    slider.addView(items);content.addView(slider);
-   }
-   content.addView(button("Otwórz profil WWW",()->web(BASE+"/djkatalog/?a=profile&id="+id)));
-  },status);
- }
- private void web(String url){
-  profile=0;screen("PANEL DJ-A");
-  // Panel replaces the scrollable catalog: no fixed-height WebView and no obstructive bottom app menu.
-  root.removeView(scrolling);
-  root.removeViewAt(root.getChildCount()-1);
-  root.addView(button("← Powrót do katalogu",()->catalog("")));
-  browser=new WebView(this);
-  browser.getSettings().setJavaScriptEnabled(true);
-  browser.getSettings().setDomStorageEnabled(true);
-  browser.getSettings().setAllowFileAccess(false);
-  browser.getSettings().setAllowContentAccess(false);
-  browser.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-  if(Build.VERSION.SDK_INT>=26)browser.getSettings().setSafeBrowsingEnabled(true);
-  WebView.setWebContentsDebuggingEnabled(false);
-  android.webkit.CookieManager.getInstance().setAcceptCookie(true);
-  android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
-  browser.setWebChromeClient(new WebChromeClient());
-  browser.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){UriCheck check=new UriCheck(r.getUrl().getScheme(),r.getUrl().getHost());return !check.allowed();}});
-  root.addView(browser,new LinearLayout.LayoutParams(-1,0,1));
-  browser.loadUrl(url);
- }
- private static class UriCheck{
-  private final String scheme,host;UriCheck(String s,String h){scheme=s;host=h;}
-  boolean allowed(){return "https".equals(scheme)&&"djstage.pl".equals(host);}
- }
- @Override public void onBackPressed(){if(browser!=null&&browser.canGoBack()){browser.goBack();return;}if(profile!=0||browser!=null){catalog("");return;}super.onBackPressed();}
- @Override protected void onDestroy(){if(browser!=null)browser.destroy();executor.shutdownNow();super.onDestroy();}
+
+
+    private void diagnostic(String status) {
+        lastPaymentPhase = status;
+        if (versionStrip != null) versionStrip.setContentDescription(
+                "DJ-KATALOG APK 3.1.4, status płatności: " + status +
+                ". Dotknij, aby zobaczyć diagnostykę.");
+    }
+
+    private void showPaymentDiagnostics() {
+        String message = "Wersja aplikacji (APK): 3.1.4\n" +
+                "versionCode: 314\n" +
+                "Pakiet: pl.djstage.djkatalog\n" +
+                "Ostatnia strona: " + currentPagePath + "\n" +
+                "Przechwycone kliknięcia: " + clickCount + "\n" +
+                "Ostatni etap: " + lastPaymentPhase + "\n\n" +
+                "Nie jest to potwierdzenie zapłaty. Stan transakcji sprawdza serwer.\n" +
+                "Diagnostyka nie zawiera danych osobowych, tokenów ani adresów płatności.";
+        new AlertDialog.Builder(this)
+                .setTitle("DJ-KATALOG — diagnostyka płatności")
+                .setMessage(message)
+                .setPositiveButton("Zamknij", (dialog, which) -> dialog.dismiss())
+                .show();
+    }
+
+    private static boolean isPortal(Uri uri) {
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme()) && HOST.equalsIgnoreCase(uri.getHost());
+    }
+
+    private static Uri verifiedReturn(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        Uri u = intent.getData();
+        if (!isPortal(u) || !RETURN_PATH.equals(u.getPath())) return null;
+        return u;
+    }
+
+    private void openExternalHttps(Uri url) {
+        diagnostic("Otwieranie operatora");
+        if (!isPaymentUrlSafe(url)) {
+            diagnostic("STOP: adres operatora odrzucony");
+            Toast.makeText(this, "Nieprawidłowy adres operatora płatności.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            // AndroidX Chrome Custom Tabs: the browser handles bank apps, BLIK and 3-D Secure.
+            // No server session cookies or API secrets are passed from the WebView.
+            CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                    .setShowTitle(true).build();
+            leftForPayment = true;
+            tab.launchUrl(this, url);
+            diagnostic("Custom Tabs: przekazano do przeglądarki");
+        } catch (ActivityNotFoundException | SecurityException ex) {
+            // The AndroidX library normally falls back to default browser; be explicit.
+            try {
+                Intent browser = new Intent(Intent.ACTION_VIEW, url);
+                browser.addCategory(Intent.CATEGORY_BROWSABLE);
+                leftForPayment = true;
+                startActivity(browser);
+                diagnostic("Przekazano do przeglądarki systemowej");
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+                leftForPayment = false;
+                diagnostic("STOP: brak przeglądarki Android");
+                Toast.makeText(this, "Nie można otworzyć operatora. Sprawdź przeglądarkę Android.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private static boolean isPaymentUrlSafe(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) ||
+                uri.getHost() == null || uri.getHost().isEmpty() ||
+                uri.getUserInfo() != null || isPortal(uri)) return false;
+        int port = uri.getPort();
+        return port == -1 || port == 443;
+    }
+
+    /**
+     * Called after a real in-page payment button click. Uses a per-process
+     * secret passed only to the TOP portal frame, and then independently reads
+     * the actual operator URL from the portal's payment link.
+     * No payment URLs / credentials are logged or stored in the app.
+     */
+    // Capture the REAL payment button before the hosted JS intercepts or cancels it.
+    // The same server-generated HTTPS href is used, regardless of the selected PSP.
+    private static final String PAYMENT_CLICK_JS = """
+            (function(){
+              if(window.__djNativePayCaptured) return;
+              window.__djNativePayCaptured=true;
+              document.addEventListener('click', function(e){
+                var item=e.target && e.target.closest && e.target.closest('#dk-payment-link,#dk-paynow-link');
+                if(!item || !item.href) return;
+                var t=window.djstageNativePaymentToken;
+                var bridge=window.DJSTAGEPayments;
+                if(!bridge || typeof bridge.openDirect !== 'function' || typeof t !== 'string') return;
+                try { if(typeof bridge.recordClick === 'function') bridge.recordClick(t); } catch(_) {}
+                try {
+                  var target=new URL(item.href,document.baseURI);
+                  if(target.protocol!=='https:' || !target.hostname ||
+                     target.username || target.password ||
+                     (target.port && target.port!=='443') ||
+                     target.hostname==='djstage.pl') return;
+                  e.preventDefault();
+                  e.stopImmediatePropagation();
+                  bridge.openDirect(t,target.href);
+                } catch(_) {
+                  // If parsing fails, don't block browser's native link behavior.
+                }
+              }, true);
+            })();
+            """;
+
+    private final class TrustedPaymentBridge {
+        @JavascriptInterface public void recordClick(String token) {
+            if (!verifiedToken(token)) return;
+            runOnUiThread(() -> { clickCount++; diagnostic("Kliknięcie odebrane przez Android"); });
+        }
+        private boolean verifiedToken(String token) {
+            return token != null && MessageDigest.isEqual(
+                    token.getBytes(StandardCharsets.UTF_8),
+                    paymentToken.getBytes(StandardCharsets.UTF_8));
+        }
+        private boolean onPaymentPage() {
+            if (web == null || web.getUrl() == null) return false;
+            Uri uri = Uri.parse(web.getUrl());
+            return isPortal(uri) && "/djkatalog/promotions.php".equals(uri.getPath());
+        }
+        @JavascriptInterface public void openDirect(String token, String href) {
+            if (!verifiedToken(token)) { diagnostic("STOP: nieprawidłowe potwierdzenie kliknięcia"); return; }
+            runOnUiThread(() -> {
+                diagnostic("Odebrano żądanie otwarcia płatności");
+                if (!onPaymentPage()) { diagnostic("STOP: ekran płatności nie jest główną stroną WebView"); return; }
+                Uri destination;
+                try { destination = Uri.parse(href); }
+                catch (Exception e) { destination = null; }
+                if (!isPaymentUrlSafe(destination)) {
+                    diagnostic("STOP: link do operatora nie jest poprawnym HTTPS");
+                    Toast.makeText(MainActivity.this, "Nieprawidłowy adres płatności.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                final Uri trusted = destination;
+                // The link must match the server-rendered anchor, not an arbitrary JS argument.
+                web.evaluateJavascript(
+                    "(function(){var a=document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link');return a&&a.href?a.href:'';})()",
+                    result -> {
+                        try {
+                            String expected = new JSONArray("[" + result + "]").getString(0);
+                            if (trusted.toString().equals(expected)) {
+                                openExternalHttps(trusted);
+                            } else {
+                                diagnostic("STOP: adres strony i przycisku niezgodny");
+                                Toast.makeText(MainActivity.this, "Adres płatności został zmieniony.", Toast.LENGTH_LONG).show();
+                            }
+                        } catch (Exception ignored) {
+                            diagnostic("STOP: nie można odczytać adresu z przycisku");
+                            Toast.makeText(MainActivity.this, "Nie można odczytać adresu płatności.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+            });
+        }
+        // Compatibility with PAYFIX60 JavaScript if the new capture hook did not run.
+        @JavascriptInterface public void openFromButton(String token) {
+            if (!verifiedToken(token)) { diagnostic("STOP: brak potwierdzenia mostka JS"); return; }
+            runOnUiThread(() -> {
+                clickCount++;
+                diagnostic("Wywołanie kompatybilności PAYFIX60");
+                if (!onPaymentPage()) { diagnostic("STOP: brak strony promotions.php"); return; }
+                web.evaluateJavascript(
+                    "(function(){var a=document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link');return a&&a.href?a.href:'';})()",
+                    result -> {
+                        try {
+                            String href = new JSONArray("[" + result + "]").getString(0);
+                            openExternalHttps(Uri.parse(href));
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "Brak poprawnego odnośnika płatności.", Toast.LENGTH_LONG).show();
+                        }
+                    });
+            });
+        }
+    }
+
+    // Keep the original v3.1.0 native UI styling and panel navigation.
+    // This is the same portal-side CSS/JS injection found in the shipped v3.1.0 APK.
+    private static final String V310_UI_JS =
+        "(function(){var d=document;d.documentElement.classList.add('dj-app-v310');" +
+        "var head=d.head||d.documentElement;" +
+        "if(!d.getElementById('djv310css')){" +
+        "var l=d.createElement('link');l.id='djv310css';l.rel='stylesheet';" +
+        "l.href='/djkatalog/app/dj_app_v310.css?v=310';head.appendChild(l);}" +
+        "if(!d.getElementById('djv310js')){" +
+        "var s=d.createElement('script');s.id='djv310js';" +
+        "s.src='/djkatalog/app/dj_app_v310.js?v=310';s.defer=true;head.appendChild(s);}})();";
+
+    private final class PaymentWebViewClient extends WebViewClient {
+        @Override public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            if (url != null && url.startsWith("https://djstage.pl/djkatalog/")) {
+                Uri loaded = Uri.parse(url);
+                currentPagePath = loaded.getPath() == null ? "?" : loaded.getPath();
+                diagnostic("Załadowano stronę portalu");
+                view.evaluateJavascript(V310_UI_JS, null);
+                view.evaluateJavascript("window.djstageNativePaymentToken=" + JSONObject.quote(paymentToken) + ";", null);
+                view.evaluateJavascript(PAYMENT_CLICK_JS, null);
+                if ("/djkatalog/promotions.php".equals(loaded.getPath())) {
+                    view.evaluateJavascript(
+                        "(function(){return !!(document.getElementById('dk-payment-link')||document.getElementById('dk-paynow-link'));})()",
+                        result -> diagnostic("true".equals(result)
+                            ? "Ekran płatności: przycisk znaleziony"
+                            : "Ekran płatności: brak przycisku"));
+                }
+            }
+        }
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame()) return false;
+            Uri uri = request.getUrl();
+            if (isPortal(uri)) return false;
+            if (uri != null && "https".equalsIgnoreCase(uri.getScheme())) {
+                diagnostic("Przekierowanie WebView do operatora");
+                openExternalHttps(uri);
+            } else if (uri != null && "about".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            } else {
+                Toast.makeText(MainActivity.this, "Zablokowano niebezpieczny link.", Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        }
+    }
+
+    private final class PaymentChromeClient extends WebChromeClient {
+        @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
+            // Handle target=_blank, but never load arbitrary PSP sites inside the app.
+            if (!isUserGesture) return false;
+            WebView popup = new WebView(MainActivity.this);
+            popup.getSettings().setJavaScriptEnabled(false);
+            popup.setWebViewClient(new WebViewClient() {
+                private boolean dispatched = false;
+                private void dispatch(Uri uri) {
+                    if (dispatched || uri == null || "about".equalsIgnoreCase(uri.getScheme())) return;
+                    dispatched = true;
+                    if (isPortal(uri)) web.loadUrl(uri.toString());
+                    else if ("https".equalsIgnoreCase(uri.getScheme())) openExternalHttps(uri);
+                    popup.post(popup::destroy);
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    if (!r.isForMainFrame()) return false;
+                    dispatch(r.getUrl());
+                    return true;
+                }
+                @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
+                    dispatch(Uri.parse(url));
+                }
+            });
+            WebView.WebViewTransport t = (WebView.WebViewTransport) resultMsg.obj;
+            t.setWebView(popup);
+            resultMsg.sendToTarget();
+            return true;
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri back = verifiedReturn(intent);
+        if (back != null && web != null) {
+            leftForPayment = false;
+            diagnostic("Powrót z operatora; sprawdzanie statusu na serwerze");
+            web.loadUrl(back.toString());
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Resume does not assert the payment was successful. Server status is authoritative.
+        if (leftForPayment && web != null) {
+            leftForPayment = false;
+            diagnostic("Wrócono z przeglądarki; status sprawdza serwer");
+            // Avoid reopening the payment handoff page and creating a redirect loop.
+            web.loadUrl("https://djstage.pl/djkatalog/promotions.php#historia");
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onDestroy() {
+        if (web != null) {
+            frame.removeView(web);
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
 }
