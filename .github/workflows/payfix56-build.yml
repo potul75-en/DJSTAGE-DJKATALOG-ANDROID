@@ -1,0 +1,76 @@
+name: RESTORE64 - Android 3.1.5 original-signer build
+on:
+  push:
+    branches: [release/android-v315-restore-v310-native-nav]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android SDK 35
+        run: |
+          set -euo pipefail
+          SM="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SM"
+          yes | "$SM" --licenses >/dev/null || true
+          "$SM" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build release
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Check package and version
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee /tmp/payfix56-badging.txt
+          grep -q "package: name='pl.djstage.djkatalog' versionCode='315' versionName='3.1.5'" /tmp/payfix56-badging.txt
+      - name: Archive UNSIGNED candidate (not installable over existing app)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DJKATALOG-3.1.5-UNSIGNED-DO-NOT-INSTALL
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign with original publisher key if available as Actions Secrets
+        env:
+          DJAPP_KEYSTORE_BASE64: ${{ secrets.DJAPP_KEYSTORE_BASE64 }}
+          DJAPP_STORE_PASSWORD: ${{ secrets.DJAPP_STORE_PASSWORD }}
+          DJAPP_KEY_ALIAS: ${{ secrets.DJAPP_KEY_ALIAS }}
+          DJAPP_KEY_PASSWORD: ${{ secrets.DJAPP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DJAPP_KEYSTORE_BASE64" || -z "$DJAPP_STORE_PASSWORD" || -z "$DJAPP_KEY_ALIAS" || -z "$DJAPP_KEY_PASSWORD" ]]; then
+            echo "SIGNING_BLOCKED: original publisher key is not configured; NO signed release"
+            exit 0
+          fi
+          trap 'rm -f "$RUNNER_TEMP/djstage-release.jks" "$RUNNER_TEMP/aligned.apk" "$RUNNER_TEMP/signed.apk"' EXIT
+          printf '%s' "$DJAPP_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/djstage-release.jks"
+          chmod 600 "$RUNNER_TEMP/djstage-release.jks"
+          export STORE_PASS="$DJAPP_STORE_PASSWORD" KEY_PASS="$DJAPP_KEY_PASSWORD"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/djstage-release.jks" \
+            --ks-key-alias "$DJAPP_KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+            --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs --verbose "$RUNNER_TEMP/signed.apk" > /tmp/djstage-cert.txt
+          grep -q '15dfa97e74978c0b89448569f488ba3815babbed24cda71bc0acd220c22deda2' /tmp/djstage-cert.txt || { echo "STOP: publisher cert mismatch"; exit 1; }
+          mkdir -p dist
+          cp "$RUNNER_TEMP/signed.apk" dist/DJKATALOG-Android-v3.1.5-SIGNED.apk
+          sha256sum dist/*.apk > dist/SHA256.txt
+      - name: Archive signed release ONLY when cert matches original
+        if: ${{ hashFiles('dist/DJKATALOG-Android-v3.1.5-SIGNED.apk') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DJKATALOG-3.1.5-SIGNED-ORIGINAL-CERT-VERIFIED
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
