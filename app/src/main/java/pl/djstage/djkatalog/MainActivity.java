@@ -34,7 +34,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * DJ-KATALOG Android V4.0.1.F. The ONE true application shell is the existing,
+ * DJ-KATALOG Android V4.0.2. The ONE true application shell is the existing,
  * working Safari/PWA page (/app-djkatalog/ios_safari_v111.php). No duplicate
  * native bottom navigation, no obsolete Android v1 shell.
  *
@@ -44,12 +44,12 @@ import org.json.JSONObject;
  */
 public final class MainActivity extends Activity {
     private static final String HOST = "djstage.pl";
-    private static final String SHELL = "https://djstage.pl/app-djkatalog/ios_safari_v111.php";
+    private static final String SHELL = "https://djstage.pl/app-djkatalog/android_v402.php";
     private static final String PROMOTIONS = "/djkatalog/promotions.php";
     private static final String ANDROID_RETURN = "/app-djkatalog/payment_return_android.php";
     private static final String PROMOTIONS_URL = "https://djstage.pl/djkatalog/promotions.php#historia";
     private static final String ACTION_RETURN_PAYMENT = "pl.djstage.djkatalog.RETURN_FROM_PAYMENT";
-    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.1.F";
+    private static final String AGENT = " DJSTAGE_ANDROID_V4/4.0.2";
     private final String paymentToken = UUID.randomUUID().toString();
     private WebView web;
     private LinearLayout root;
@@ -116,9 +116,9 @@ public final class MainActivity extends Activity {
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setBackgroundColor(Color.rgb(7, 26, 42));
-        String[] labels = {"Start", "DJ-e", "Terminarz", "Zapytania", "Czat", "Profil"};
-        String[] glyphs = {"⌂", "⌕", "▦", "✉", "☏", "♙"};
-        String[] destinations = {"home", "search", "calendar", "inbox", "chat", "profile"};
+        String[] labels = {"Start", "Szukaj", "Ulubione", "Czat", "Panel DJ", "Profil"};
+        String[] glyphs = {"⌂", "⌕", "♡", "☏", "▣", "♙"};
+        String[] destinations = {"home", "search", "favorites", "chat", "dashboard", "profile"};
         for (int i = 0; i < labels.length; i++) {
             final String destination = destinations[i];
             TextView entry = new TextView(this);
@@ -131,8 +131,12 @@ public final class MainActivity extends Activity {
                 for (int n = 0; n < navigation.getChildCount(); n++)
                     ((TextView)navigation.getChildAt(n)).setTextColor(navigation.getChildAt(n) == v ?
                         Color.rgb(52, 237, 206) : Color.rgb(241, 247, 250));
-                if ("inbox".equals(destination)) {
-                    web.loadUrl("https://djstage.pl/djkatalog/agenda.php?a=inbox&djapp=1");
+                // Navigate without reloading the shell, preserving DJ session and
+                // state. Native footer remains visible on portal subpages.
+                if (web.getUrl() != null && isPortal(Uri.parse(web.getUrl())) &&
+                    "/app-djkatalog/android_v402.php".equals(Uri.parse(web.getUrl()).getPath())) {
+                    web.evaluateJavascript("window.DJKATALOG_NAV&&window.DJKATALOG_NAV.go("+
+                        JSONObject.quote(destination)+")", null);
                 } else {
                     web.loadUrl(SHELL + "#" + destination);
                 }
@@ -179,9 +183,9 @@ public final class MainActivity extends Activity {
     }
     private void showDiagnostics() {
         new AlertDialog.Builder(this)
-            .setTitle("DJ-KATALOG Android V4.0.1.F")
-            .setMessage("Wersja APK: 4.0.1.F\n" +
-                        "versionCode: 410\n" +
+            .setTitle("DJ-KATALOG Android V4.0.2")
+            .setMessage("Wersja APK: 4.0.2\n" +
+                        "versionCode: 420\n" +
                         "Pakiet: pl.djstage.djkatalog\n" +
                         "Interfejs: iPhone Safari V1.1.1\n" +
                         "Próby przekazania do przeglądarki: " + handoffs + "\n" +
@@ -321,7 +325,7 @@ public final class MainActivity extends Activity {
             // The in-app native footer is always available, so hide only the
             // duplicate footer inside the Safari shell (not the page content).
             Uri loaded = Uri.parse(url);
-            if (isPortal(loaded) && "/app-djkatalog/ios_safari_v111.php".equals(loaded.getPath())) {
+            if (isPortal(loaded) && "/app-djkatalog/android_v402.php".equals(loaded.getPath())) {
                 view.evaluateJavascript("(function(){var el=document.querySelector('.foot,nav#nav');if(el)el.style.setProperty('display','none','important');})();", null);
             }
             Uri uri = Uri.parse(url);
